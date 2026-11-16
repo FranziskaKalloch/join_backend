@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from ..models import User
 
@@ -54,3 +55,15 @@ class SignUpSerializer(serializers.ModelSerializer):
             last_name= last_name,
         )
         return user
+
+class LoginSerializer(serializers.TokenObtainPairSerializer):
+        
+    def validate(self, data):
+        response_data = super().validate(data)
+        
+        response_data['user'] = {
+            "id": self.user.id,
+            "full_name": self.user.get_full_name()
+        }
+        
+        return response_data

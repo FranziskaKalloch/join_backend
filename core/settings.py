@@ -29,11 +29,19 @@ INSTALLED_APPS = [
     'board_app.apps.BoardAppConfig',
     'summary_app.apps.SummaryAppConfig',
     'tasks_app.apps.TasksAppConfig',
+    'rest_framework_simplejwt',
     
 ]
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
 }
 
 SPECTACULAR_SETTINGS = {
