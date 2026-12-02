@@ -56,8 +56,8 @@ class SignUpSerializer(serializers.ModelSerializer):
         )
         return user
 
-class LoginSerializer(serializers.TokenObtainPairSerializer):
-        
+class LoginSerializer(TokenObtainPairSerializer):
+    '''  '''
     def validate(self, data):
         response_data = super().validate(data)
         
