@@ -32,3 +32,15 @@ class LoginView(TokenObtainPairView):
     
     
 
+
+
+class GuestLoginView():
+    pass
+# Jeder Gast sieht nur seine eigenen Aufgaben
+# Der Gast hat vollen Funktionsumfang innerhalb seines eigenen Bereichs -
+# ... 
+# Der Gast darf alles ausprobieren: anlegen, zuweisen und löschen
+# Zum start bekommt er ein paar Beispieldaten, damit Board und Summary direkt etwas anzeigen
+# Beim Logout wird wird sein Gastkonto und die zugehörigen Tasks gelöscht
+# Es wird eine automatische Bereinigung benötigt, die nach einer festgelegten Zeit stattfindet - 
+## ... da viele User einfach den Tab schließen. Damit findet kein zuverlässiger Logout statt, und die Daten würden sonst liegen bleiben

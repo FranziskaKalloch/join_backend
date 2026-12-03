@@ -1,3 +1,8 @@
+from uuid import uuid4 # 
+from datetime import timedelta
+from django.utils import timezone
+from django.utils.crypto import get_random_string
+
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
@@ -67,3 +72,39 @@ class LoginSerializer(TokenObtainPairSerializer):
         }
         
         return response_data
+    
+class GuestLoginSerializer(serializers.Serializer):
+
+    def create(self, validated_data):
+         ''' Creates and returns a temporary guest user with an unusable password and a 24-hour expiry. '''
+        expires_at = timezone.now() + timedelta(hours=24) # enthält einen zeitpunkt der 24h in der Zukunft liegt
+        guest_uuid = uuid4().hex # generiert eine zufällige UUID | .hex -> liefert die UUID als Text | str() wäre eine weitere Möglichkeit, da würden aber die Bindestriche erhalten bleiben
+        guest_email = f"Guest_{guest_uuid}@example.invalid" #f-Strings dürfen Leerzeichen enthalten. In dieser E-Mail-Adresse dürfen keine stehen, weil sie mit übernommen werden
+    
+        guest_user = User.objects.create_user(
+            email= guest_email,
+            first_name= "Guest",
+            last_name= "User",
+            password=None, # damit wird über den manager in set_password ein unbenutzbares Password gesetzt
+            is_guest=True,
+            expires_at=expires_at,
+        )
+    
+        return guest_user
+
+    # In create() legt man die Werte fest und diese werden an den UserManager übergeben, der das Gastkonto erstellt und speichert
+    # Hier stammen die Werte aus der Backend-Logik statt aus den validated_data: feste Namen, eine zufällige erzeugte E-Mail Addresse, die Gastkennzeichnung und eine berechneter Ablaufzeitpunkt
+    
+    # wenn man vollständige Objektinstanzen auf Grund der validierten Daten zurückgeben möchte, muss eine oder beide Methoden implementiert werden-> create() und update()
+    
+    #request.data sind die Daten, der der Parser von Django von einer JSON Datei in Python Daten umwandelt.
+    # Der Serializer prüft und verarbeitet diese Daten: Sind Pflichtfelder vorhanden, ist die E-Mail gültig, stimmen die Passwörter überein
+    # Die Prüfung erfolgt in der validate() Methode, die durch is_valid() aufgerufen wird! 
+    # Mit raise_exception=True wird bei diesem Fehler eine Ausnahme ausgelöst. Die View gibt HTTP 400 zurück, damit wird save() und create() nicht mehr ausgeführt
+    # nach erfolgreichen is_valid() stehe die geprüften Werte in validated_data
+    # erst der Aufruf von save() führt bei einem neuen Objekt die create() Methode aus un erstellt einen Benutzer
+    
+    # Deserialisieren bedeutet, eingehende Daten in interne, geprüfte Werte umzuwandeln
+    
+    # Serialisieren ist die Gegenrichtung: ein Benutzerobjekt wird in einfache Python-Daten für die Antwort umgewandelt. Der Renderer erzeugt daraus anschließend JSON
+    
