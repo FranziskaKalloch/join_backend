@@ -18,6 +18,7 @@ from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer
+from ..models import User
 
 
 
@@ -132,27 +133,29 @@ class RefreshTokenView(GenericAPIView):
         return response
         
        
-        
-        
-    
-    
-
 class LogoutView(APIView):
-    ''' '''
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
+    authentication_classes = []
     
     def post(self, request):
-        '''  '''
-        refresh_token = request.COOKIES.get("refresh") or request.data.get("refresh")
+        ''' Blacklists a valid refresh token, deletes the associated guest account, and clears authentication cookies. '''
+        refresh_token = request.COOKIES.get("refresh") or request.data.get("refresh") # refresh Token aus dem Cookie lesen
+        
         if refresh_token:
-            try:
-                RefreshToken(refresh_token).blacklist()
-            except Exception:
-                raise 
+            try: # versuche diese Anweisung auszuführen, falls dabei ein Fehler auftritt wird der except Block ausgeführt
+                refresh_token_object = RefreshToken(refresh_token) # prüft den empfangenen Token und erstellt daraus ein Python-Objekt. Es erzeugt keinen neuen Token.
+                refresh_token_object.blacklist() # refresh token sperren, damit kein neuer angefordert werden kann
+                user_id = refresh_token_object.get(api_settings.USER_ID_CLAIM) # Das liest die Benutzer-ID aus dem geprüften Token.
+                guest_users = User.objects.filter(id=user_id, is_guest=True) # liefert  ein QuerySet, also eine Ergebnismenge.
+                guest_users.delete() # das gefundene Gastkonto wird gelöscht
+            except TokenError: # behandelt nur Tokenfehler, nicht jeden möglichen Fehler.
+                pass
         
         response = Response({
             "detail": "Erfolgreich abgemeldet"
             },status=status.HTTP_200_OK)
         
-        response.delete_cookie("access_token")
-        response.delete_cookie("refresh_token")
+        response.delete_cookie("access") # beide cookies über response löschen
+        response.delete_cookie("refresh")
+        
+        return response
