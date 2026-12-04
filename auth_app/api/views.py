@@ -21,7 +21,6 @@ from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer
 from ..models import User
 
 
-
 class SignUpView(APIView):
     permission_classes = [AllowAny]
     
@@ -33,14 +32,42 @@ class SignUpView(APIView):
         full_name = user.get_full_name()
         return Response({"full_name": full_name, "email": user.email}, status=status.HTTP_201_CREATED)
 
-
 class LoginView(TokenObtainPairView):
-    ''' Authenticates a user and returns JWT tokens with user details. '''
+    ''' Authenticates a user and stores JWT tokens as HttpOnly cookies. '''
     serializer_class = LoginSerializer
+    authentication_classes = []
     # die geerbte View nimmt bereits E-Mail und Passwort entgegen
     # Der LoginSerializer prüft über die Elternklasse die Zugangsdaten
     # Er ergänzt die Antwort um Benutzer ID und Namen 
     # Die View gibt Tokens und Benutzerdaten zurück
+    
+    def post(self, request, *args, **kwargs):
+        ''' Runs the inherited login and adds authentication cookies. '''
+        response = super().post(request, *args, **kwargs) # super().post(...) führt den vorhandenen Login aus.
+        
+        if response.status_code == status.HTTP_200_OK: # response enthält die erfolgreiche Antwort. Darin befinden sich zunächst access, refresh und die von deinem Serializer ergänzten Benutzerdaten.
+            access_token = response.data.pop("access") # pop() liest einen Wert und entfernt seinen Eintrag aus dem Dictionary. nur aus dem JSON-Antwortkörper. Die geerbte Login-Methode liefert die Tokens zunächst im JSON.
+            refresh_token = response.data.pop("refresh")
+            
+            response.set_cookie(
+                key="access", 
+                value=access_token,
+                max_age=api_settings.ACCESS_TOKEN_LIFETIME.total_seconds(),
+                httponly=True,
+                samesite="Lax",
+                secure=True,
+            )
+
+            response.set_cookie(
+                key="refresh",
+                value=refresh_token,
+                max_age=api_settings.REFRESH_TOKEN_LIFETIME.total_seconds(),
+                httponly=True,
+                samesite="Lax",
+                secure=True,
+            )
+
+        return response
     
 
 class GuestLoginView(APIView):
