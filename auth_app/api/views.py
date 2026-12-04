@@ -59,7 +59,7 @@ class GuestLoginView(APIView):
         )
         response.set_cookie(
             key="access",
-            value=str(access),
+            value=str(access), # gibt den Token als Text zurück
             max_age=None,
             httponly=True,
             samesite=None

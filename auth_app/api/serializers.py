@@ -76,7 +76,8 @@ class LoginSerializer(TokenObtainPairSerializer):
 class GuestLoginSerializer(serializers.Serializer):
 
     def create(self, validated_data):
-         ''' Creates and returns a temporary guest user with an unusable password and a 24-hour expiry. '''
+        ''' Creates and returns a temporary guest user with an unusable password and a 24-hour expiry. '''
+         
         expires_at = timezone.now() + timedelta(hours=24) # enthält einen zeitpunkt der 24h in der Zukunft liegt
         guest_uuid = uuid4().hex # generiert eine zufällige UUID | .hex -> liefert die UUID als Text | str() wäre eine weitere Möglichkeit, da würden aber die Bindestriche erhalten bleiben
         guest_email = f"Guest_{guest_uuid}@example.invalid" #f-Strings dürfen Leerzeichen enthalten. In dieser E-Mail-Adresse dürfen keine stehen, weil sie mit übernommen werden

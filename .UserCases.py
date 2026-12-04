@@ -1,3 +1,10 @@
+class TokenBasics():
+    pass
+    # Die Tokens werden für geschützte API-Anfragen gebraucht, beispielsweise zum Laden oder Erstellen von Aufgaben – auch ohne Neuladen der Seite:
+    # Der Access-Token weist nach, welcher Benutzer die Anfrage stellt.
+    # Der Refresh-Token ermöglicht einen neuen Access-Token, wenn der bisherige abgelaufen ist.
+    
+    # Der User wird zuerst gespeichert, damit seine Benutzer-ID feststeht und in den Tokens hinterlegt werden kann.
 
 
 
@@ -75,3 +82,29 @@ class GuestLoginSerializer():
     # Gast B → guest-b92e…@example.invalid → Benutzer-ID 13
     # Die Namen dürfen bei beiden „Guest User“ sein, weil sie nicht eindeutig sein müssen
     # Eine UUID-Kollision ist extrem unwahrscheinlich. Zusätzlich verhindert unique=True in der Datenbank doppelte E-Mail-Adressen.
+    
+class BasicSerializerKnowledge():
+    pass
+    ### Ablauf Registrierung
+    
+    # wenn man vollständige Objektinstanzen auf Grund der validierten Daten zurückgeben möchte, muss eine oder beide Methoden implementiert werden-> create() und update()
+        
+    #request.data sind die Daten, der der Parser von Django von einer JSON Datei in Python Daten umwandelt.
+    # Der Serializer prüft und verarbeitet diese Daten: Sind Pflichtfelder vorhanden, ist die E-Mail gültig, stimmen die Passwörter überein
+    # Die Prüfung erfolgt in der validate() Methode, die durch is_valid() aufgerufen wird! 
+    # Mit raise_exception=True wird bei diesem Fehler eine Ausnahme ausgelöst. Die View gibt HTTP 400 zurück, damit wird save() und create() nicht mehr ausgeführt
+    # nach erfolgreichen is_valid() stehe die geprüften Werte in validated_data
+    # erst der Aufruf von save() führt bei einem neuen Objekt die create() Methode aus un erstellt einen Benutzer
+        
+    ### Deserialisieren bedeutet, eingehende Daten in interne, geprüfte Werte umzuwandeln
+        
+    ### Serialisieren ist die Gegenrichtung: ein Benutzerobjekt wird in einfache Python-Daten für die Antwort umgewandelt. Der Renderer erzeugt daraus anschließend JSON
+    
+    # Ein einfacher serializer.Serializer übernimmt keine Felder automatisch, wenn im Serializer keine Felder angegeben wurden,
+    # das macht nur der ModelSerializer
+    
+    # Wenn der LoginSerializer keine EIngabefelder hat und eine leere Anfrage erhält, enthält validated_data nach erfolgreicher Validierung ein leeres Dictonary {}
+    # in create() muss festgelegt werden, welche Werte das neue Konto bekommt. Der UserManager prüft beim Erstellen zusätzlich die Modelregeln.
+    # 
+    
+    

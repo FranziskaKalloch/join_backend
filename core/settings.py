@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,6 +31,7 @@ INSTALLED_APPS = [
     'summary_app.apps.SummaryAppConfig',
     'tasks_app.apps.TasksAppConfig',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     
 ]
 
@@ -53,6 +55,15 @@ SPECTACULAR_SETTINGS = {
 
 AUTH_USER_MODEL = 'auth_app.User'
 
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ROTATE_REFRESH_TOKENS': True, # hier wird ein neuer access Token und refresh Token zurückgegeben. Der refresh Token wird über den Key "refresh" in der JSON Antwort übermittelt.
+    'BLACKLIST_AFTER_ROTATION': True, # beim Erneuern wird der bisherige Refresh-Token gesperrt
+}
+# 1. Das Frontend sendet Refresh Token A an den Refresh Endpunkt
+# 2. Das Backend erzeugt einen neuen access-token und einen neuen refresh-token B
+# 3. refresh-token A wird auf die Blacklist gesetzt und kann nicht erneut verwendet werden (beim Logout)
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
