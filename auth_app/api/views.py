@@ -1,14 +1,23 @@
 from django.shortcuts import render
+from django.conf import settings # über settings greift man auf das selbst definierte Dictionary zu
+from rest_framework_simplejwt.settings import api_settings # SimpleJWTs api_settings kombiniert die Einstellungen mit den Standardwerten der Bibliothek
+# es prüft also zuerst meine eigenen Einträge für das jeweilige Dict und nutzt sonst die automatischen Standardwerte
+# Anahnd der Lautzeit:
+# django.conf.settings liest das Dictonary "SIMPLE_JWT", wenn ein Eintrag fehlt wird nichts geliefert [KEyError]
+# api_settings liest meine vorgenommenen Einstellungen, ansonsten der SimpleJWT Standard, dann wird hier die Standardlaufzeit geliefert
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.generics import GenericAPIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError, InvalidToken
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
-from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer 
+from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer
 
 
 
@@ -35,11 +44,10 @@ class LoginView(TokenObtainPairView):
     
 
 class GuestLoginView(APIView):
-    '''  '''
     permission_classes = [AllowAny] # gives an unrestricted access 
     
     def post(self, request):
-        ''' '''
+        '''Creates a temporary guest user and sets access and refresh tokens as HttpOnly cookies.'''
         serializer = GuestLoginSerializer(data=request.data) # Serializer Instanz wird erstellt und ihm werden die Daten des Benutzers übergeben. Hier wird ein leeres Dictonary übergeben, weil der Gast nichts ausfüllt
         serializer.is_valid(raise_exception=True) # danach werden die Daten vom Serializer validiert und in validated_data gespeichert, bei einem Validierungsfehler wird HTTP 400 ausgegeben
         user = serializer.save() # die Save Methode wird aufgerufen, damit wird die create() Methode aufgereufen, die den Gast erstellt, speichert und zurückgibt
@@ -50,19 +58,21 @@ class GuestLoginView(APIView):
         
         response = Response(status=status.HTTP_201_CREATED)
         
-        response.set_cookie(
+        response.set_cookie( # Die Settings liefern eine Zeitspanne, der Cookie braucht eine Sekundenanzahl.
             key="refresh",
             value=str(refresh),
-            max_age=None,
-            httponly=True,
-            samesite=None
+            max_age=api_settings.REFRESH_TOKEN_LIFETIME.total_seconds(), #max_age erwartet die Dauer in Sekunden # es wird die Refresh konfigurierte Laufzeit in sekunden umgerechnet
+            httponly=True, # verhindert das Auslesen der Cookies per JavaScript.
+            samesite='Lax', # bestimmt, ob der Browser einen Cookie auch bei Anfragen mitsendet, die von einer anderen Website ausgehen.
+            secure=True, # Soll der Browser den Cookie ausschließlich über HTTPS senden
         )
         response.set_cookie(
             key="access",
             value=str(access), # gibt den Token als Text zurück
-            max_age=None,
+            max_age=api_settings.ACCESS_TOKEN_LIFETIME.total_seconds(),
             httponly=True,
-            samesite=None
+            samesite='Lax', # schränkt das Mitsenden bei Anfragen von fremden Websites ein.
+            secure=True, # beschränkt die Übertragung auf HTTPS.
         )
         
         return response 
@@ -76,4 +86,73 @@ class GuestLoginView(APIView):
 # Zum start bekommt er ein paar Beispieldaten, damit Board und Summary direkt etwas anzeigen
 # Beim Logout wird wird sein Gastkonto und die zugehörigen Tasks gelöscht
 # Es wird eine automatische Bereinigung benötigt, die nach einer festgelegten Zeit stattfindet - 
-## ... da viele User einfach den Tab schließen. Damit findet kein zuverlässiger Logout statt, und die Daten würden sonst liegen bleiben
+
+class RefreshTokenView(GenericAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = TokenRefreshSerializer # Diese View soll den TokenRefreshSerializer verwenden, dabei entsteht noch kein Serializer Objekt
+    
+    def post(self, request):
+        ''' Validates the refresh token from its cookie and sets new access and refresh tokens as HttpOnly cookies. '''
+        refresh_token = request.COOKIES.get("refresh") # hier wird der bishereige Refresh-Token aus der Anfrage geholt
+        
+        if not refresh_token:
+            raise NotAuthenticated("Token nicht vorhanden")
+        
+        serializer = self.get_serializer(data={"refresh": refresh_token}) # „Erstelle jetzt eine Instanz der zuvor eingestellten Serializer-Klasse.“
+        
+         # Fehlerbehandlung - ein abgelaufener oder gesperrte Token kann einen SimpleJWT TokenError auslösen
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError:
+            raise InvalidToken({"detail": "Refresh-Token ist ungültig oder abgelaufen"})
+        
+        access_token = serializer.validated_data['access'] # Wir holen den neuen Access-Token, den der Serializer nach erfolgreicher Prüfung erzeugt hat.
+        new_refresh_token = serializer.validated_data['refresh'] # 
+        
+        response = Response({"detail": "Access token wurde erneuert"}, status=status.HTTP_200_OK)
+        
+        response.set_cookie(
+            key="access",
+            value=access_token, 
+            max_age=api_settings.ACCESS_TOKEN_LIFETIME.total_seconds(),
+            httponly=True,
+            samesite='Lax', 
+            secure=True, 
+        )
+        
+        response.set_cookie(
+            key="refresh",
+            value=new_refresh_token, 
+            max_age=api_settings.REFRESH_TOKEN_LIFETIME.total_seconds(),
+            httponly=True,
+            samesite='Lax', 
+            secure=True,
+        )
+        
+        return response
+        
+       
+        
+        
+    
+    
+
+class LogoutView(APIView):
+    ''' '''
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        '''  '''
+        refresh_token = request.COOKIES.get("refresh") or request.data.get("refresh")
+        if refresh_token:
+            try:
+                RefreshToken(refresh_token).blacklist()
+            except Exception:
+                raise 
+        
+        response = Response({
+            "detail": "Erfolgreich abgemeldet"
+            },status=status.HTTP_200_OK)
+        
+        response.delete_cookie("access_token")
+        response.delete_cookie("refresh_token")
