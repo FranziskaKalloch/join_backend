@@ -42,7 +42,6 @@ class LoginView(TokenObtainPairView):
     # Er ergänzt die Antwort um Benutzer ID und Namen 
     # Die View gibt Tokens und Benutzerdaten zurück
     
-    
 
 class GuestLoginView(APIView):
     permission_classes = [AllowAny] # gives an unrestricted access 
@@ -78,8 +77,7 @@ class GuestLoginView(APIView):
         
         return response 
           
-    
-    
+
 # Jeder Gast sieht nur seine eigenen Aufgaben
 # Der Gast hat vollen Funktionsumfang innerhalb seines eigenen Bereichs -
 # ... 
