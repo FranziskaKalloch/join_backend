@@ -12,6 +12,12 @@ class Task(models.Model):
     class Category(models.TextChoices):
         TECHNICAL_TASK = "Technical Task", "Technical Task",
         USER_STORY = "User Story", "User Story"
+        
+    class Status(models.TextChoices):
+        TODO = "todo", "To do", # gespeicherter Wert und ANzeigewert
+        IN_PROGRESS = "inProgress", "in progress",
+        AWAIT_FEEDBACK = "awaitFeedback","Await feedback",
+        DONE = "done","Done"
     
     title = models.CharField(max_length=255, blank=False, null=False) 
     description = models.TextField()

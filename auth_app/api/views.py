@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.utils import timezone
 from django.conf import settings # über settings greift man auf das selbst definierte Dictionary zu
 from rest_framework_simplejwt.settings import api_settings # SimpleJWTs api_settings kombiniert die Einstellungen mit den Standardwerten der Bibliothek
 # es prüft also zuerst meine eigenen Einträge für das jeweilige Dict und nutzt sonst die automatischen Standardwerte
