@@ -6,6 +6,54 @@ class TokenBasics():
     
     # Der User wird zuerst gespeichert, damit seine Benutzer-ID feststeht und in den Tokens hinterlegt werden kann.
 
+    #### LOGIN ####
+    
+    # 1. Das Frontend sendet E-Mail und Passwort des Users per POST an den Login Endpunkt (User A gibt seinen Zugangsdaten ein und klickt auf Login - das Frontend sendet die zugangsdaten an das Backend)
+    # 2. Der Server prüft die Zugangsdaten
+    #    Django prüft das eingegebene Passwort gegen den gespeicherte Passwort-Hash. Bei falschen Daten wird die ANmeldung abgelehnt
+    # 3. Bei ERfolg erzeugt der Server einen Access-Token und einen Refresh-Token
+    #    Beide enthalten unter anderem die Benutzer-ID und ein Ablaufdatum. Die Signatur schützt vor unbemerkten Änderungen.
+    # 4. Der Server setzt beide TOkens als HttpOnly-Cookies an die Response
+    #    Der Access-Token dient für geschützte Anfragen. Der Refresh-Token ermöglicht später einen neuen Access-Token.
+    #    Eine „geschützte Anfrage“ ist eine Anfrage, die nur angemeldete Benutzer stellen dürfen, beispielsweise „Gib mir meine Aufgaben“. 
+    #    Der Access-Token weist dabei nach, welcher Benutzer die Anfrage stellt.
+    # 5. Der Browser speichert die Cookies. Das Frontend zeigt die Summary Seite
+    #   JavaScript kann die HttpOnly-Cookies nicht lesen. Die Benutzerdaten kann das Backend separat im Antwortkörper liefern.
+    
+    ## es werden neue Daten abgerufen
+    
+    # 1. Das Frontend fordert beispielsweise die Aufgaben (Tasks) an. 
+    # 2. Der Browser sendet den passenden Access-Cookie mit.
+    #    Bei Anfragen zwischen unterschiedlichen Origins muss das Frontend Cookies ausdrücklich zulassen.
+    # 3. Unsere Cookie-Authentifizierung liest den Access-Token aus.
+    # 4. SimpleJWT prüft Signatur, Ablaufdatum und Tokentyp und ermittelt den Benutzer.
+    #    Ein vorhandener Cookie allein beweist noch keine gültige Anmeldung.
+    # 5. Das Backend prüft die Zugriffsrechte.
+    #    Beim Gast dürfen nur Aufgaben aus seinem eigenen Bereich zurückgegeben werden. Auch sein Kontoablauf muss berücksichtigt werden.
+    # 6. Der Server liefert die erlaubten Daten als JSON zurück.
+    #    Bei Änderungen wie POST, PATCH oder DELETE prüfen wir zusätzlich den CSRF-Schutz, weil der Browser Cookies automatisch mitsendet.
+    
+    ## Access Token erneuern
+    
+    # 1. Eine geschützte Anfrage wird wegen eines abgelaufenen Access-Tokens abgelehnt.
+    # 2. Das Frontend sendet eine POST-Anfrage an den Refresh-Endpunkt.
+    #    Der Browser sendet den Refresh-Cookie mit.
+    # 3. Das Backend liest und prüft den Refresh-Token.
+    #    Er muss gültig und darf nicht gesperrt sein. Ein abgelaufenes Gastkonto darf ebenfalls keinen neuen Zugang erhalten.
+    # 4. Das Backend erzeugt einen neuen Access-Token.
+    #    Durch unsere aktivierte Rotation entsteht außerdem ein neuer Refresh-Token; der bisherige wird gesperrt.
+    # 5. Die Response ersetzt beide Cookies im Browser.
+    # 6. Das Frontend wiederholt die ursprüngliche Anfrage.
+    #    Ist auch der Refresh-Token ungültig, muss sich der Benutzer erneut anmelden.
+
+    #### Logout
+    # 1. Das Frontend sendet eine POST-Anfrage an den Logout-Endpunkt.
+    # 2. Das Backend sperrt den aktuellen Refresh-Token über die Blacklist.
+    #    Damit kann er keine neuen Access-Tokens mehr beschaffen.
+    # 3. Bei einem Gast löscht das Backend dessen temporäre Daten und Gastkonto.
+    #    Zusätzlich brauchen wir die automatische Bereinigung für Gäste, die nur den Tab schließen.
+    # 4. Die Response weist den Browser an, beide Cookies zu löschen.
+    # 5. Das Frontend leert seine gespeicherten Benutzerdaten und Aufgaben und zeigt die Login-Seite.
 
 
 
