@@ -19,6 +19,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer
 from ..models import User
+from .authentication import CookieJWTAuthentication
 
 
 class SignUpView(APIView):
@@ -113,9 +114,10 @@ class GuestLoginView(APIView):
 # Beim Logout wird wird sein Gastkonto und die zugehörigen Tasks gelöscht
 # Es wird eine automatische Bereinigung benötigt, die nach einer festgelegten Zeit stattfindet - 
 
-class RefreshTokenView(GenericAPIView):
+class RefreshTokenView(GenericAPIView): # die View fordert neue Tokens an. 
     permission_classes = [AllowAny]
     serializer_class = TokenRefreshSerializer # Diese View soll den TokenRefreshSerializer verwenden, dabei entsteht noch kein Serializer Objekt
+    authentication_classes = []
     
     def post(self, request):
         ''' Validates the refresh token from its cookie and sets new access and refresh tokens as HttpOnly cookies. '''
@@ -125,9 +127,18 @@ class RefreshTokenView(GenericAPIView):
             raise NotAuthenticated("Token nicht vorhanden")
         
         serializer = self.get_serializer(data={"refresh": refresh_token}) # „Erstelle jetzt eine Instanz der zuvor eingestellten Serializer-Klasse.“
-        
-         # Fehlerbehandlung - ein abgelaufener oder gesperrte Token kann einen SimpleJWT TokenError auslösen
-        try:
+         
+        try: # Fehlerbehandlung - ein abgelaufener oder gesperrte Token kann einen SimpleJWT TokenError auslösen
+            refresh_token_object = RefreshToken(refresh_token)
+            user_id = refresh_token_object.get(api_settings.USER_ID_CLAIM)
+            user = User.objects.filter(id=user_id).first() # first() liefert den gefundenen Benutzer oder None, falls das Konto bereits gelöscht wurde.
+            
+            if user is None:
+                raise AuthenticationFailed("Benutzer nicht gefunden")
+            
+            if user.expires_at is not None and user.is_guest and user.expires_at <= timezone.now():
+                raise AuthenticationFailed("Der Gastzugang ist abgelaufen")
+            
             serializer.is_valid(raise_exception=True)
         except TokenError:
             raise InvalidToken({"detail": "Refresh-Token ist ungültig oder abgelaufen"})

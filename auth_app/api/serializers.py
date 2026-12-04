@@ -4,7 +4,7 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
 from ..models import User
 
@@ -108,4 +108,3 @@ class GuestLoginSerializer(serializers.Serializer):
     # Deserialisieren bedeutet, eingehende Daten in interne, geprüfte Werte umzuwandeln
     
     # Serialisieren ist die Gegenrichtung: ein Benutzerobjekt wird in einfache Python-Daten für die Antwort umgewandelt. Der Renderer erzeugt daraus anschließend JSON
-    
