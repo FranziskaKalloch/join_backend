@@ -32,7 +32,7 @@ INSTALLED_APPS = [
     'tasks_app.apps.TasksAppConfig',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
-    
+    'contact_app.apps.ContactAppConfig',
 ]
 
 REST_FRAMEWORK = {
