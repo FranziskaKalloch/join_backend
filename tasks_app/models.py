@@ -24,7 +24,7 @@ class Task(models.Model):
     due_date = models.DateField(blank=False, null=False)
     priority = models.CharField(choices=Priority.choices, max_length=6, default=Priority.MEDIUM)
     category = models.CharField(choices=Category.choices, blank=False, max_length=15)
-    assigned_to = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="assigned_tasks") # related_name="assigned_tasks" legt den Namen für den zweiten Zugriff fest. 
+    assigned_to = models.ManyToManyField("contact_app.Contact", blank=True, related_name="assigned_tasks") # related_name="assigned_tasks" legt den Namen für den zweiten Zugriff fest. 
     created_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(choices=Status.choices, default=Status.TODO, max_length=13)
     # subtask = models.CharField(max_length=255) # wird nicht benötigt, da es im Subtask Model verbunden wurde
@@ -36,8 +36,7 @@ class Subtask(models.Model):
     
 # Zugriff:
 
-# task.assigned_to.all() - Alle Benutzer, die diesen Task zugewiesen sind
-# user.assigned_tasks.all() - Alle Tasks, die diesem Benutzer zugewiesen sind 
+# task.assigned_to.all() liefert damit Kontakte, und contact.assigned_tasks.all() deren Aufgaben.
 
 # task.subtasks.all() - Auf alle Subtasks eines Tasks zugreifen
 # subtask.task        - Der Task eines Subtask
