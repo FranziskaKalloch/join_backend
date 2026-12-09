@@ -1,6 +1,8 @@
 from uuid import uuid4 # 
 from datetime import timedelta
+from django.db import IntegrityError, transaction
 from django.utils import timezone
+from contact_app.models import Contact
 from django.utils.crypto import get_random_string
 
 from rest_framework import serializers
@@ -48,18 +50,48 @@ class SignUpSerializer(serializers.ModelSerializer):
         
         return data
     
+    def validate_email(self, value):
+        """Reject addresses already used by a user or a demo contact."""
+        email = value.strip().lower()
+        if (User.objects.filter(email__iexact=email).exists()
+                or Contact.objects.filter(email__iexact=email).exists()):
+            raise serializers.ValidationError("This email address is already in use.")
+        return email
+
     def create(self, data):
-        ''' Creates user with validated data '''
-        full_name = data['full_name']
-        first_name, last_name = full_name.split(maxsplit=1) # Splits the full name at the first whitespace and assigns the two parts to first_name and last_name.
-        
-        user = User.objects.create_user(
-            email=data['email'],
-            password=data['password'],
-            first_name= first_name,
-            last_name= last_name,
-        )
+        """Create the user and linked contact together or roll back both."""
+        first_name, last_name = data['full_name'].split(maxsplit=1)
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    email=data['email'], password=data['password'],
+                    first_name=first_name, last_name=last_name,
+                )
+                Contact.objects.create(
+                    user=user, first_name=first_name, last_name=last_name,
+                    email=user.email, phone="",
+                )
+        except IntegrityError:
+            raise serializers.ValidationError({
+                "email": "Registration could not be completed. The email may already be in use."
+            })
         return user
+
+
+class CurrentUserSerializer(serializers.ModelSerializer):
+    """Expose the authenticated user's profile without credentials or tokens."""
+    full_name = serializers.CharField(source='get_full_name', read_only=True)
+    contact_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ('id', 'email', 'first_name', 'last_name', 'full_name', 'is_guest', 'contact_id')
+        read_only_fields = fields
+
+    def get_contact_id(self, user) -> int | None:
+        """Return the linked contact ID, including None for guests or older accounts."""
+        return Contact.objects.filter(user=user).values_list('id', flat=True).first()
+
 
 class LoginSerializer(TokenObtainPairSerializer):
     '''  '''

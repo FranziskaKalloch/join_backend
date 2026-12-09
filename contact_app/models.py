@@ -9,6 +9,7 @@ class Contact(models.Model):
     email = models.EmailField(unique=True)
     phone = models.CharField(
         max_length=30,
+        blank=True,
         validators=[
             RegexValidator(
                 regex=r"\A(?=(?:[0-9] ?){6,20}\Z)[0-9]+(?: [0-9]+)*\Z",

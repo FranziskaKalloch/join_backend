@@ -12,13 +12,13 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.generics import GenericAPIView
+from rest_framework.generics import GenericAPIView, RetrieveAPIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError, InvalidToken
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
-from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer
+from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer, CurrentUserSerializer
 from ..models import User
 from .authentication import CookieJWTAuthentication
 
@@ -33,6 +33,16 @@ class SignUpView(APIView):
         user = serializer.save()
         full_name = user.get_full_name()
         return Response({"full_name": full_name, "email": user.email}, status=status.HTTP_201_CREATED)
+
+class CurrentUserView(RetrieveAPIView):
+    """Return the profile of the user authenticated by the access cookie."""
+    permission_classes = [IsAuthenticated]
+    serializer_class = CurrentUserSerializer
+
+    def get_object(self):
+        """Use the authenticated user instead of accepting a user ID."""
+        return self.request.user
+
 
 class LoginView(TokenObtainPairView):
     ''' Authenticates a user and stores JWT tokens as HttpOnly cookies. '''
@@ -107,13 +117,7 @@ class GuestLoginView(APIView):
         return response 
           
 
-# Jeder Gast sieht nur seine eigenen Aufgaben
-# Der Gast hat vollen Funktionsumfang innerhalb seines eigenen Bereichs -
-# ... 
-# Der Gast darf alles ausprobieren: anlegen, zuweisen und löschen
-# Zum start bekommt er ein paar Beispieldaten, damit Board und Summary direkt etwas anzeigen
-# Beim Logout wird wird sein Gastkonto und die zugehörigen Tasks gelöscht
-# Es wird eine automatische Bereinigung benötigt, die nach einer festgelegten Zeit stattfindet - 
+# Guests use the shared demo. Logout removes only their temporary account.
 
 class RefreshTokenView(GenericAPIView): # die View fordert neue Tokens an. 
     permission_classes = [AllowAny]

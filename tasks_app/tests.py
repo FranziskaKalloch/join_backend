@@ -270,19 +270,42 @@ class TaskEndpointTests(TaskTestCase):
         self.task.refresh_from_db()
         self.assertEqual(self.task.status, "todo")
 
-    def test_assignment_rules_apply_to_create_and_patch(self):
-        for contact in (self.guest_contact, self.unlinked_contact):
+    def test_all_demo_contacts_can_be_assigned_on_create_and_patch(self):
+        for contact in (self.contact, self.guest_contact, self.unlinked_contact):
             for method in ("post", "patch"):
                 with self.subTest(contact=contact.pk, method=method):
                     payload = self.create_payload() if method == "post" else {}
                     payload["assigned_to"] = [contact.pk]
-                    before = Task.objects.count()
                     url = "/api/tasks/" if method == "post" else self.detail_url
                     response = getattr(self.client, method)(url, payload, format="json")
-                    self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                    self.assertIn("assigned_to", response.data)
-                    self.assertEqual(Task.objects.count(), before)
-                    self.assertEqual(list(self.task.assigned_to.all()), [self.contact])
+                    expected = status.HTTP_201_CREATED if method == "post" else status.HTTP_200_OK
+                    self.assertEqual(response.status_code, expected)
+                    task = Task.objects.get(pk=response.data["id"])
+                    self.assertEqual(list(task.assigned_to.all()), [contact])
+
+    def test_unknown_contact_is_rejected_on_create_and_patch(self):
+        unknown_id = max(self.contact.pk, self.guest_contact.pk, self.unlinked_contact.pk) + 1000
+        for method in ("post", "patch"):
+            with self.subTest(method=method):
+                payload = self.create_payload() if method == "post" else {"title": "Must not save"}
+                payload["assigned_to"] = [unknown_id]
+                before = Task.objects.count()
+                url = "/api/tasks/" if method == "post" else self.detail_url
+                response = getattr(self.client, method)(url, payload, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("assigned_to", response.data)
+                self.assertEqual(Task.objects.count(), before)
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.title, "Original task")
+                self.assertEqual(list(self.task.assigned_to.all()), [self.contact])
+
+    def test_guest_can_assign_an_unlinked_contact_in_the_shared_demo(self):
+        self.client.cookies["access"] = str(AccessToken.for_user(self.guest))
+        response = self.client.patch(self.detail_url, {
+            "assigned_to": [self.unlinked_contact.pk],
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list(self.task.assigned_to.all()), [self.unlinked_contact])
 
     def test_patch_foreign_subtask_rolls_back_all_changes(self):
         response = self.client.patch(self.detail_url, {
@@ -322,14 +345,14 @@ class TaskDetailSerializerTests(TaskTestCase):
         serializer.save()
         self.assertFalse(self.task.assigned_to.exists())
 
-    def test_rejects_guest_and_unlinked_contacts(self):
-        for contact in (self.guest_contact, self.unlinked_contact):
-            with self.subTest(contact=contact.pk):
-                serializer = TaskDetailSerializer(
-                    self.task, data={"assigned_to": [contact.pk]}, partial=True,
-                )
-                self.assertFalse(serializer.is_valid())
-                self.assertIn("assigned_to", serializer.errors)
+    def test_accepts_guest_and_unlinked_contacts(self):
+        serializer = TaskDetailSerializer(self.task, data={
+            "assigned_to": [self.guest_contact.pk, self.unlinked_contact.pk],
+        }, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.assertEqual(set(self.task.assigned_to.values_list("id", flat=True)),
+                         {self.guest_contact.pk, self.unlinked_contact.pk})
 
     def test_subtask_completion_can_be_set_and_cleared_while_preserving_omitted_title(self):
         for done in (True, False):

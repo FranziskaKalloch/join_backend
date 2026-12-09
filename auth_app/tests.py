@@ -1,3 +1,7 @@
+from unittest.mock import patch
+
+from django.db import IntegrityError
+from contact_app.models import Contact
 from datetime import timedelta
 
 from django.utils import timezone
@@ -403,3 +407,132 @@ class GuestExpiryTests(AuthFlowTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assert_auth_cookies(response)
         self.assertEqual(User.objects.get(pk=user_id).expires_at, expires_at)
+
+
+class RegistrationContactTests(APITestCase):
+    """Verify atomic registration without taking over existing demo contacts."""
+
+    def payload(self, **changes):
+        """Return valid registration data with optional overrides."""
+        return {
+            "full_name": "Lisa Maria Meier", "email": "lisa@example.invalid",
+            "password": "JoinTest2026!", "confirm_password": "JoinTest2026!",
+            "privacy_policy": True, **changes,
+        }
+
+    def test_registration_creates_a_linked_contact_without_phone(self):
+        response = self.client.post(reverse("sign-up"), self.payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        user = User.objects.get(email="lisa@example.invalid")
+        contact = Contact.objects.get(user=user)
+        self.assertEqual(Contact.objects.count(), 1)
+        self.assertEqual((contact.first_name, contact.last_name), ("Lisa", "Maria Meier"))
+        self.assertEqual(contact.email, user.email)
+        self.assertEqual(contact.phone, "")
+        contact.full_clean()
+
+    def test_existing_contact_email_is_rejected_without_modifying_contact(self):
+        contact = Contact.objects.create(first_name="Demo", last_name="Contact",
+                                         email="LISA@example.invalid", phone="123456")
+        response = self.client.post(reverse("sign-up"), self.payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", response.data)
+        self.assertFalse(User.objects.exists())
+        contact.refresh_from_db()
+        self.assertIsNone(contact.user_id)
+        self.assertEqual(contact.first_name, "Demo")
+        self.assertEqual(Contact.objects.count(), 1)
+
+    def test_existing_user_email_is_rejected_case_insensitively(self):
+        User.objects.create_user(email="LISA@example.invalid", password="JoinTest2026!",
+                                 first_name="Existing", last_name="User")
+        response = self.client.post(reverse("sign-up"), self.payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", response.data)
+        self.assertEqual(User.objects.count(), 1)
+        self.assertFalse(Contact.objects.exists())
+
+    def test_contact_write_failure_rolls_back_user_creation(self):
+        with patch("auth_app.api.serializers.Contact.objects.create", side_effect=IntegrityError):
+            response = self.client.post(reverse("sign-up"), self.payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Contact.objects.exists())
+
+    def test_invalid_registration_creates_neither_user_nor_contact(self):
+        response = self.client.post(reverse("sign-up"), self.payload(privacy_policy=False),
+                                    format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Contact.objects.exists())
+
+
+class CurrentUserTests(AuthFlowTestCase):
+    """Exercise the user endpoint with real cookie authentication."""
+
+    def test_login_then_user_endpoint_returns_only_own_public_profile(self):
+        contact = Contact.objects.create(user=self.user, first_name="Lisa", last_name="Meier",
+                                         email=self.user.email)
+        self.login()
+        response = self.client.get("/api/auth/user/", {"id": 9999}, secure=True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {
+            "id": self.user.pk, "email": self.user.email, "first_name": "Lisa",
+            "last_name": "Meier", "full_name": "Lisa Meier", "is_guest": False,
+            "contact_id": contact.pk,
+        })
+
+    def test_old_account_without_contact_returns_null_contact_id(self):
+        self.login()
+        response = self.client.get(reverse("current-user"), secure=True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["contact_id"])
+        self.assertFalse(Contact.objects.exists())
+
+    def test_registration_login_and_user_endpoint_share_contact_id(self):
+        data = {"full_name": "New Person", "email": "new@example.invalid",
+                "password": "JoinTest2026!", "confirm_password": "JoinTest2026!",
+                "privacy_policy": True}
+        self.assertEqual(self.client.post(reverse("sign-up"), data, format="json").status_code, 201)
+        login = self.client.post(reverse("login"), {
+            "email": data["email"], "password": data["password"],
+        }, format="json", secure=True)
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        response = self.client.get(reverse("current-user"), secure=True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        contact = Contact.objects.get(user_id=response.data["id"])
+        self.assertEqual(response.data["contact_id"], contact.pk)
+
+    def test_guest_user_profile_has_guest_flag_and_no_contact(self):
+        login = self.client.post(reverse("guest-login"), {}, format="json", secure=True)
+        self.assertEqual(login.status_code, status.HTTP_201_CREATED)
+        response = self.client.get(reverse("current-user"), secure=True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["is_guest"])
+        self.assertIsNone(response.data["contact_id"])
+        self.assertFalse(Contact.objects.exists())
+
+    def test_user_endpoint_rejects_missing_invalid_and_expired_cookies(self):
+        for access in (None, "invalid", expired_token(AccessToken.for_user(self.user))):
+            with self.subTest(access=access):
+                client = APIClient()
+                if access is not None:
+                    client.cookies["access"] = access
+                response = client.get(reverse("current-user"), secure=True)
+                self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_user_endpoint_is_read_only(self):
+        self.login()
+        for method in ("post", "put", "patch", "delete"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)(reverse("current-user"),
+                                                        {"first_name": "Changed"}, format="json")
+                self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Lisa")
+
+    def test_logout_ends_access_to_user_endpoint(self):
+        self.login()
+        self.client.post(reverse("logout"), {}, format="json", secure=True)
+        response = self.client.get(reverse("current-user"), secure=True)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)

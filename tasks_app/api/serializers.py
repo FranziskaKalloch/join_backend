@@ -43,20 +43,6 @@ class TaskCreateSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('id', 'created_at')
 
-    def validate_assigned_to(self, value):
-        '''Validates that assigned contacts have a linked non-guest account.'''
-        for contact in value:
-            if contact.user_id is None:
-                raise serializers.ValidationError(
-                    "Assigned contacts must have a linked user account."
-                )
-
-            if contact.user.is_guest:
-                raise serializers.ValidationError(
-                    "Tasks cannot be assigned to guests."
-                )
-
-        return value
 
     @transaction.atomic
     def create(self, validated_data):
@@ -143,16 +129,3 @@ class TaskDetailSerializer(serializers.ModelSerializer):
             
         instance.subtasks.exclude(id__in=retained_subtask).delete() # Lösche die Subtasks aus der Instance Task, deren IDs nicht in der Liste ist
         # id__in ist Djangos Schreibweise für „ID ist in dieser Liste“. Durch exclude() wählen wir diejenigen aus, deren IDs nicht darin stehen.
-    
-    def validate_assigned_to(self, value):
-        ''' Validates that assigned contacts have a linked non-guest user account. '''
-        for contact in value: # value enthält die ausgewählten Contact-Objekte. 
-            if contact.user_id is None: # Bedeutung: „Hat dieser Kontakt kein Benutzerkonto?“ Falls ja, wird deine erste Fehlermeldung ausgelöst.
-                raise serializers.ValidationError("Assigned contacts must have a linked user account.")
-            if contact.user.is_guest: # Bedeutung: „Ist das Benutzerkonto dieses Kontakts ein Gastkonto?“ Falls ja, wird deine zweite Fehlermeldung ausgelöst.
-                raise serializers.ValidationError("Tasks cannot be assigned to guests.")
-            
-        return value
-    
-# Fehlt dem Kontakt ein Benutzerkonto? | Prüfung in Python -> contact.user_id is None
-# Ist das vorhandene Konto ein Gastkonto? | Prüfung on Python -> contact.user.is_guest
