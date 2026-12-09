@@ -103,34 +103,46 @@ class TaskDetailSerializer(serializers.ModelSerializer):
             instance.assigned_to.set(assigned_to_data)
         
         if subtasks_data is not None:
-            for subtask_data in subtasks_data: # Die Schleife verarbeitet zuerst das Dictionary mit ID 3, danach das mit ID 8.
-                subtask_id = subtask_data.get("id") # Read the ID. A missing ID identifies a new subtask.
-                
-                if subtask_id is None:
-                    if "title" not in subtask_data: # New subtasks must include a title.
-                        raise serializers.ValidationError({"subtasks": "A new subtask must include a title."}) 
-                    
-                    # Create the subtask and link it to the task being edited.
-                    new_subtask = Subtask.objects.create( 
-                        task = instance, # Zuordnung zum Task, im Model heisst die Verbindung zum übergeordneten Task "task", dass ist das Verknüpfungsfeld und rechts die instance, also der bestehende Task
-                        title = subtask_data.get("title"),
-                        done = subtask_data.get('done', False)
-                    )
-                    continue # The new subtask is saved. Continue with the next list entry.
-          
-                try:  # Only look for existing subtasks belonging to this task.
-                    subtask = instance.subtasks.get(pk=subtask_id) # Sucht den gespeicherten Subtask mit dieser ID — ausschließlich unter den Subtasks des aktuellen Tasks. pk bezeichnet dessen Primärschlüssel, hier die ID.
-                except Subtask.DoesNotExist:
-                    raise serializers.ValidationError({
-                        "subtasks": f'Subtask {subtask_id} does not belong to this task'
-                    })
-                 # Update submitted fields and preserve omitted values.
-                subtask.done = subtask_data.get('done', subtask.done) # Übernimmt den übermittelten Erledigt-Status. Fehlt done, bleibt der bisherige Wert bestehen.
-                subtask.title = subtask_data.get('title', subtask.title)
-                  # Write both fields to the database.
-                subtask.save(update_fields=['done', 'title']) # update_fields ist ein Argument der Methode save(). Es legt fest, welche Felder in Django in der Datenbank aktualisiert wird
+            self._update_subtasks(instance, subtasks_data)
                 
         return instance
+    
+    def _update_subtasks(self, instance, subtasks_data):
+        ''' Create and update submitted subtasks and delete those omitted from the list. '''
+        retained_subtask = [] # Collect the IDs of all subtasks that should remain.
+                    
+        for subtask_data in subtasks_data: # Die Schleife verarbeitet zuerst das Dictionary mit ID 3, danach das mit ID 8.
+            subtask_id = subtask_data.get("id") # Read the ID. A missing ID identifies a new subtask.
+                        
+            if subtask_id is None:
+                if "title" not in subtask_data: # New subtasks must include a title.
+                     raise serializers.ValidationError({"subtasks": "A new subtask must include a title."}) 
+                            
+                new_subtask = Subtask.objects.create( # Create the subtask and link it to the task being edited.
+                    task = instance, # Zuordnung zum Task, im Model heisst die Verbindung zum übergeordneten Task "task", dass ist das Verknüpfungsfeld und rechts die instance, also der bestehende Task
+                    title = subtask_data.get("title"),
+                    done = subtask_data.get('done', False)
+                )
+                            
+                retained_subtask.append(new_subtask.id) # Keep the newly created subtask when deleting omitted entries.
+                            
+                continue # The new subtask is saved. Continue with the next list entry.
+                  
+            try:  # Only look for existing subtasks belonging to this task.
+                subtask = instance.subtasks.get(pk=subtask_id) # Sucht den gespeicherten Subtask mit dieser ID — ausschließlich unter den Subtasks des aktuellen Tasks. pk bezeichnet dessen Primärschlüssel, hier die ID.
+            except Subtask.DoesNotExist:
+                raise serializers.ValidationError({
+                    "subtasks": f'Subtask {subtask_id} does not belong to this task'
+                    })
+            # Update submitted fields and preserve omitted values.
+            subtask.done = subtask_data.get('done', subtask.done) # Übernimmt den übermittelten Erledigt-Status. Fehlt done, bleibt der bisherige Wert bestehen.
+            subtask.title = subtask_data.get('title', subtask.title)
+          
+            subtask.save(update_fields=['done', 'title']) # update_fields ist ein Argument der Methode save(). Es legt fest, welche Felder in Django in der Datenbank aktualisiert wird
+            retained_subtask.append(subtask.id) # Keep the existing subtask because it was included in the submitted list.
+            
+        instance.subtasks.exclude(id__in=retained_subtask).delete() # Lösche die Subtasks aus der Instance Task, deren IDs nicht in der Liste ist
+        # id__in ist Djangos Schreibweise für „ID ist in dieser Liste“. Durch exclude() wählen wir diejenigen aus, deren IDs nicht darin stehen.
     
     def validate_assigned_to(self, value):
         ''' Validates that assigned contacts have a linked non-guest user account. '''
@@ -144,8 +156,3 @@ class TaskDetailSerializer(serializers.ModelSerializer):
     
 # Fehlt dem Kontakt ein Benutzerkonto? | Prüfung in Python -> contact.user_id is None
 # Ist das vorhandene Konto ein Gastkonto? | Prüfung on Python -> contact.user.is_guest
-
-
-# [ ] Titel und done bestehender Subtasks ändern.
-# [ ] Neue Subtasks beim Bearbeiten eines Tasks erstellen.
-# [ ] Subtasks löschen und das Zusammenspiel prüfen.

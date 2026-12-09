@@ -105,14 +105,125 @@ class TaskEndpointTests(TaskTestCase):
         self.assertEqual(self.task.title, "Original task")
         self.assertEqual(list(self.task.assigned_to.all()), [self.contact])
 
-    def test_patch_updates_subtask_completion_but_not_title(self):
+    def test_patch_updates_subtask_completion_and_title(self):
         response = self.client.patch(self.detail_url, {"subtasks": [{
             "id": self.subtask.pk, "done": True, "title": "Changed title",
         }]}, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.subtask.refresh_from_db()
         self.assertTrue(self.subtask.done)
+        self.assertEqual(self.subtask.title, "Changed title")
+
+    def test_patch_without_subtasks_preserves_all_existing_subtasks(self):
+        second = Subtask.objects.create(task=self.task, title="Second step", done=True)
+        response = self.client.patch(self.detail_url, {"title": "Renamed task"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list(self.task.subtasks.order_by("id").values("id", "title", "done")), [
+            {"id": self.subtask.pk, "title": "First step", "done": False},
+            {"id": second.pk, "title": "Second step", "done": True},
+        ])
+
+    def test_patch_subtask_title_preserves_omitted_done(self):
+        self.subtask.done = True
+        self.subtask.save()
+        response = self.client.patch(self.detail_url, {"subtasks": [{
+            "id": self.subtask.pk, "title": "Renamed step",
+        }]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.subtask.refresh_from_db()
+        self.assertEqual(self.subtask.title, "Renamed step")
+        self.assertTrue(self.subtask.done)
+
+    def test_patch_creates_subtasks_with_generated_ids_and_completion_states(self):
+        response = self.client.patch(self.detail_url, {"subtasks": [
+            {"id": self.subtask.pk},
+            {"title": "New open step"},
+            {"title": "New completed step", "done": True},
+        ]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.task.subtasks.count(), 3)
+        for title, done in (("New open step", False), ("New completed step", True)):
+            with self.subTest(title=title):
+                created = self.task.subtasks.get(title=title)
+                self.assertEqual(created.done, done)
+                self.assertNotEqual(created.pk, self.subtask.pk)
+                self.assertIn({"id": created.pk, "title": title, "done": done},
+                              response.data["subtasks"])
+        self.assertTrue(Subtask.objects.filter(pk=self.subtask.pk).exists())
+
+    def test_patch_creates_updates_and_deletes_subtasks_in_one_request(self):
+        removed = Subtask.objects.create(task=self.task, title="Remove this step")
+        response = self.client.patch(self.detail_url, {"subtasks": [
+            {"title": "Added step"},
+            {"id": self.subtask.pk, "title": "Renamed step", "done": True},
+        ]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(Subtask.objects.filter(pk=removed.pk).exists())
+        self.subtask.refresh_from_db()
+        self.assertEqual(self.subtask.title, "Renamed step")
+        self.assertTrue(self.subtask.done)
+        self.assertEqual(set(self.task.subtasks.values_list("title", flat=True)),
+                         {"Added step", "Renamed step"})
+        self.assertEqual({item["id"] for item in response.data["subtasks"]},
+                         set(self.task.subtasks.values_list("id", flat=True)))
+        self.assertTrue(Subtask.objects.filter(pk=self.foreign_subtask.pk).exists())
+
+    def test_patch_empty_subtasks_deletes_all_and_preserves_other_tasks(self):
+        Subtask.objects.create(task=self.task, title="Another step")
+        response = self.client.patch(self.detail_url, {"subtasks": []}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["subtasks"], [])
+        self.assertFalse(self.task.subtasks.exists())
+        self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())
+        self.assertTrue(Subtask.objects.filter(pk=self.foreign_subtask.pk).exists())
+
+    def test_patch_rejects_invalid_subtask_fields_without_writes(self):
+        invalid_entries = [
+            {"title": ""}, {"title": "   "}, {"title": None},
+            {"title": "x" * 256}, {"title": "New step", "done": "invalid"},
+            {"id": self.subtask.pk, "title": ""},
+            {"id": "invalid", "title": "New step"},
+        ]
+        for entry in invalid_entries:
+            with self.subTest(entry=entry):
+                response = self.client.patch(self.detail_url, {
+                    "title": "Must roll back", "subtasks": [entry],
+                }, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("subtasks", response.data)
+                self.assert_rollback()
+                self.assertEqual(Subtask.objects.count(), 2)
+
+    def test_patch_missing_title_for_new_subtask_rolls_back_prior_writes(self):
+        self.assert_subtask_failure_rolls_back({"done": True})
+
+    def test_patch_unknown_subtask_id_rolls_back_prior_writes(self):
+        unknown_id = max(self.subtask.pk, self.foreign_subtask.pk) + 1000
+        self.assert_subtask_failure_rolls_back({"id": unknown_id, "title": "Unknown"})
+
+    def test_patch_foreign_subtask_id_rolls_back_creates_updates_and_assignments(self):
+        self.assert_subtask_failure_rolls_back({"id": self.foreign_subtask.pk, "done": True})
+
+    def assert_subtask_failure_rolls_back(self, invalid_entry):
+        """Verify that a late error restores task fields and the entire subtask list."""
+        omitted = Subtask.objects.create(task=self.task, title="Must remain")
+        response = self.client.patch(self.detail_url, {
+            "title": "Must roll back", "assigned_to": [],
+            "subtasks": [
+                {"id": self.subtask.pk, "title": "Must roll back", "done": True},
+                {"title": "Must not survive"},
+                invalid_entry,
+            ],
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("subtasks", response.data)
+        self.assert_rollback()
+        self.subtask.refresh_from_db()
         self.assertEqual(self.subtask.title, "First step")
+        self.assertEqual(set(self.task.subtasks.values_list("id", flat=True)),
+                         {self.subtask.pk, omitted.pk})
+        self.assertEqual(Subtask.objects.count(), 3)
+        self.assertFalse(Subtask.objects.filter(title="Must not survive").exists())
 
     def test_patch_can_clear_assignments(self):
         response = self.client.patch(self.detail_url, {"assigned_to": []}, format="json")
@@ -194,7 +305,7 @@ class TaskEndpointTests(TaskTestCase):
 
 
 class TaskDetailSerializerTests(TaskTestCase):
-    """Verify update rules independently while endpoint routing is unfinished."""
+    """Verify task and nested subtask update rules independently of the views."""
 
     def test_partial_update_preserves_omitted_fields(self):
         serializer = TaskDetailSerializer(self.task, data={"status": "done"}, partial=True)
@@ -220,10 +331,10 @@ class TaskDetailSerializerTests(TaskTestCase):
                 self.assertFalse(serializer.is_valid())
                 self.assertIn("assigned_to", serializer.errors)
 
-    def test_subtask_completion_can_be_set_and_cleared_without_changing_title(self):
+    def test_subtask_completion_can_be_set_and_cleared_while_preserving_omitted_title(self):
         for done in (True, False):
             serializer = TaskDetailSerializer(self.task, data={"subtasks": [{
-                "id": self.subtask.pk, "done": done, "title": "Ignored",
+                "id": self.subtask.pk, "done": done,
             }]}, partial=True)
             self.assertTrue(serializer.is_valid(), serializer.errors)
             serializer.save()
@@ -231,7 +342,7 @@ class TaskDetailSerializerTests(TaskTestCase):
             self.assertEqual(self.subtask.done, done)
             self.assertEqual(self.subtask.title, "First step")
 
-    def test_missing_subtask_id_is_rejected(self):
+    def test_new_subtask_without_title_is_rejected(self):
         serializer = TaskDetailSerializer(
             self.task, data={"subtasks": [{"done": True}]}, partial=True,
         )
@@ -260,8 +371,9 @@ class TaskDetailSerializerTests(TaskTestCase):
         self.assertFalse(self.subtask.done)
         self.assertFalse(self.foreign_subtask.done)
 
-    def test_empty_subtask_list_does_not_delete_subtasks(self):
+    def test_empty_subtask_list_deletes_only_this_tasks_subtasks(self):
         serializer = TaskDetailSerializer(self.task, data={"subtasks": []}, partial=True)
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
-        self.assertTrue(self.task.subtasks.filter(pk=self.subtask.pk).exists())
+        self.assertFalse(self.task.subtasks.exists())
+        self.assertTrue(Subtask.objects.filter(pk=self.foreign_subtask.pk).exists())
