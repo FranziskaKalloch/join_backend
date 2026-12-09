@@ -1,6 +1,18 @@
 class APIView():
     pass
-# 
+
+# Methode	Ablauf
+# GET -> Liste	Alle Objekte laden → mit many=True serialisieren → serializer.data zurückgeben (200)
+# GET Detail	Ein Objekt anhand der ID laden oder 404 → serialisieren → serializer.data zurückgeben (200)
+# POST	Serializer mit data=request.data erstellen → validieren → speichern → serializer.data zurückgeben (201)
+# PATCH	Bestehendes Objekt laden oder 404 → Serializer mit Objekt, data=request.data und partial=True erstellen → validieren → speichern → aktualisierte Daten zurückgeben (200)
+# PUT	Wie PATCH, aber ohne partial=True: Alle erforderlichen beschreibbaren Felder müssen vorhanden sein
+# DELETE	Bestehendes Objekt laden oder 404 → löschen → leere Antwort zurückgeben (204)
+
+# Der wichtigste Unterschied beim Serializer:
+# - Nur ein bestehendes Objekt übergeben: Daten ausgeben.
+# - Nur Eingabedaten übergeben: Beim Speichern ein Objekt erstellen.
+# - Bestehendes Objekt und Eingabedaten übergeben: Beim Speichern dieses Objekt aktualisieren.
 
 
 

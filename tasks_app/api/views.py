@@ -1,9 +1,3 @@
-# POST /api/tasks/	Task mit Zuweisungen und Subtasks erstellen
-# GET /api/tasks/<id>/	Einzelnen Task abrufen
-# PATCH /api/tasks/<id>/	Task bearbeiten, Status ändern oder Subtasks aktualisieren
-# DELETE /api/tasks/<id>/	Task einschließlich seiner Subtasks löschen
-# GET /api/board/ — Alle Tasks fürs Board laden
-
 from rest_framework.views import APIView
 from rest_framework.generics import RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import IsAuthenticated
@@ -11,7 +5,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from ..models import Task, Subtask
-from .serializers import TaskListSerializer, TaskCreateSerializer
+from .serializers import TaskListSerializer, TaskDetailSerializer, TaskCreateSerializer
 
 class TasksListCreateView(APIView):
     ''''''
@@ -30,7 +24,10 @@ class TasksListCreateView(APIView):
         serializer.save()
         return Response(serializer.data, status=status.HTTP_201_CREATED)
     
-class ContactRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView):
+class TaskRetrieveUpdateDeleteView(RetrieveUpdateDestroyAPIView): # Die Basisklasse RetrieveUpdateDestroyAPIView übernimmt bereits das Laden, Validieren, Speichern und Löschen.
+    '''Retrieves, updates, or deletes a task for authenticated users.'''
     permission_classes = [IsAuthenticated]
-    serializer_class = 
+    serializer_class = TaskDetailSerializer # legt fest welcher Serializer die Ausgabe und Eingabe verarbeiten soll
     queryset = Task.objects.all()
+    lookup_url_kwarg = "id"
+    lookup_field = "id"
