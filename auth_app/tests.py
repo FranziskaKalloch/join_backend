@@ -56,8 +56,8 @@ class SignUpTest(APITestCase):
         self.assertIn("privacy_policy", response.data) # # Verifies that the response data contains the "privacy_policy" key.
 
 
-# These tests cover the existing JWT-cookie flow. CSRF protection is a separate,
-# unfinished feature and is intentionally not claimed as covered here.
+# These tests cover JWT-cookie behavior with the default test client.
+# CSRF enforcement is exercised separately in test_csrf.py using an enforcing client.
 
 
 class ProtectedAuthProbe(APIView):

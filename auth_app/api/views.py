@@ -1,4 +1,7 @@
 from django.shortcuts import render
+from django.middleware.csrf import get_token, rotate_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from django.conf import settings # über settings greift man auf das selbst definierte Dictionary zu
 from rest_framework_simplejwt.settings import api_settings # SimpleJWTs api_settings kombiniert die Einstellungen mit den Standardwerten der Bibliothek
@@ -21,6 +24,17 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from .serializers import SignUpSerializer, LoginSerializer, GuestLoginSerializer, CurrentUserSerializer
 from ..models import User
 from .authentication import CookieJWTAuthentication
+
+
+@method_decorator(never_cache, name="dispatch")
+class CsrfTokenView(APIView):
+    """Issue a CSRF cookie and masked token before the first write request."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        """Return a token even when no login or a stale access cookie exists."""
+        return Response({"csrfToken": get_token(request)})
 
 
 class SignUpView(APIView):
@@ -60,6 +74,8 @@ class LoginView(TokenObtainPairView):
         if response.status_code == status.HTTP_200_OK: # response enthält die erfolgreiche Antwort. Darin befinden sich zunächst access, refresh und die von deinem Serializer ergänzten Benutzerdaten.
             access_token = response.data.pop("access") # pop() liest einen Wert und entfernt seinen Eintrag aus dem Dictionary. nur aus dem JSON-Antwortkörper. Die geerbte Login-Methode liefert die Tokens zunächst im JSON.
             refresh_token = response.data.pop("refresh")
+            rotate_token(request)
+            response.data["csrfToken"] = get_token(request)
             
             response.set_cookie(
                 key="access", 
@@ -95,7 +111,8 @@ class GuestLoginView(APIView):
         refresh = RefreshToken.for_user(user) # Er erzeugt ein Refresh-Token-Objekt für deinen Gastbenutzer. | Das Objekt bringt die Eigenschaft access_token mit
         access = refresh.access_token # access enthält jetzt das Access-Token-Objekt für den Gast.
         
-        response = Response(status=status.HTTP_201_CREATED)
+        rotate_token(request)
+        response = Response({"csrfToken": get_token(request)}, status=status.HTTP_201_CREATED)
         
         response.set_cookie( # Die Settings liefern eine Zeitspanne, der Cookie braucht eine Sekundenanzahl.
             key="refresh",
