@@ -29,10 +29,17 @@ class Task(models.Model):
     status = models.CharField(choices=Status.choices, default=Status.TODO, max_length=13)
     # subtask = models.CharField(max_length=255) # wird nicht benötigt, da es im Subtask Model verbunden wurde
     
+    def __str__(self):
+        '''returns task title'''
+        return f"{self.title}"
+    
 class Subtask(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="subtasks") #Jeder subtask gehört genau zu einem Task. 
     title = models.CharField(max_length=255)
     done = models.BooleanField(default=False)
+    
+    def __str__(self):
+        return f"{self.title}"
     
 # Zugriff:
 

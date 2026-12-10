@@ -305,6 +305,35 @@ class ApiCsrfTests(APITestCase):
                                     **self.headers(token))
         self.assertEqual(response.status_code, 200)
 
+    def test_public_registration_ignores_stale_access_cookie_but_requires_csrf(self):
+        """Allow registration with an expired login without bypassing CSRF checks."""
+        self.client.cookies["access"] = "expired"
+        data = {
+            "full_name": "New Person", "email": "new-person@example.invalid",
+            "password": "JoinTest2026!", "confirm_password": "JoinTest2026!",
+            "privacy_policy": True,
+        }
+        denied = self.client.post(reverse("sign-up"), data, format="json", secure=True,
+                                  HTTP_ORIGIN="https://testserver")
+        self.assert_csrf_rejected(denied)
+        self.assertFalse(User.objects.filter(email=data["email"]).exists())
+        token = self.bootstrap()
+        accepted = self.client.post(reverse("sign-up"), data, format="json", secure=True,
+                                    **self.headers(token))
+        self.assertEqual(accepted.status_code, 201)
+        self.assertTrue(Contact.objects.filter(user__email=data["email"]).exists())
+
+    def test_public_guest_login_ignores_stale_access_cookie(self):
+        """Create a fresh guest even when a previous access cookie is invalid."""
+        self.client.cookies["access"] = "expired"
+        token = self.bootstrap()
+        response = self.client.post(reverse("guest-login"), {}, format="json", secure=True,
+                                    **self.headers(token))
+        self.assertEqual(response.status_code, 201)
+        profile = self.client.get(reverse("current-user"), secure=True)
+        self.assertEqual(profile.status_code, 200)
+        self.assertTrue(profile.data["is_guest"])
+
     def test_admin_keeps_djangos_default_csrf_protection(self):
         response = self.client.post("/admin/login/", {"username": "test", "password": "test"},
                                     secure=True, HTTP_ORIGIN="https://testserver")

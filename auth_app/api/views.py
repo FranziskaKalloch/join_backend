@@ -38,6 +38,7 @@ class CsrfTokenView(APIView):
 
 
 class SignUpView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -99,6 +100,7 @@ class LoginView(TokenObtainPairView):
     
 
 class GuestLoginView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny] # gives an unrestricted access 
     
     def post(self, request):

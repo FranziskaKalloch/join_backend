@@ -20,6 +20,11 @@ class Contact(models.Model):
             ),
         ],
     )
+    
+    def __str__(self):
+        '''Return the contact's full name.'''
+        return f"{self.first_name} {self.last_name}"
+
 #Die Regel prüft:
 # - 6 bis 20 Ziffern
 # - Nur Ziffern und einzelne Leerzeichen zwischen Zifferngruppen
