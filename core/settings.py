@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
     'contact_app.apps.ContactAppConfig',
+    'corsheaders',
 ]
 
 REST_FRAMEWORK = {
@@ -69,6 +70,7 @@ SIMPLE_JWT = {
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'core.csrf.ApiCsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
